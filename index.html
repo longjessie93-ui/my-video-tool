@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 视频深度复刻分析 - 专家版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .glass-morphism {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background-color: #e2e8f0;
+            border-radius: 10px;
+        }
+        .loading-ring {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(59, 130, 246, 0.2);
+            border-radius: 50%;
+            border-top-color: #3b82f6;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .frame-item {
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .active-frame {
+            border: 3px solid #6366f1 !important;
+            transform: scale(1.05);
+            box-shadow: 0 10px 20px -5px rgba(99, 102, 241, 0.4);
+        }
+        .status-badge {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            font-size: 9px;
+            padding: 2px 6px;
+            border-radius: 6px;
+            color: white;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+        .prompt-card {
+            transition: transform 0.2s ease;
+        }
+        .prompt-card:hover {
+            transform: translateY(-2px);
+        }
+    </style>
+</head>
+<body class="bg-[#f1f5f9] min-h-screen text-slate-900 font-sans">
+
+<div class="max-w-[1400px] mx-auto p-4 md:p-10">
+    <header class="mb-12 flex flex-col items-center text-center">
+        <div class="bg-gradient-to-br from-indigo-600 to-violet-700 text-white p-4 rounded-3xl mb-4 shadow-2xl shadow-indigo-200">
+            <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path></svg>
+        </div>
+        <h1 class="text-4xl font-black text-slate-800 tracking-tight">AI 视频深度复刻分析引擎</h1>
+        <p class="text-slate-500 mt-3 text-lg">全方位拆解人物、构图、光影，一键生成完美复刻提示词</p>
+    </header>
+
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-10">
+        <!-- 控制台 -->
+        <div class="xl:col-span-4 space-y-8">
+            <div class="glass-morphism p-8 rounded-[2.5rem] shadow-xl shadow-slate-200/60">
+                <h2 class="text-xs font-bold text-indigo-500 uppercase tracking-[0.2em] mb-6">Step 1. 媒体加载</h2>
+                <div id="uploadArea" class="relative">
+                    <label class="flex flex-col items-center justify-center w-full h-40 border-2 border-dashed border-slate-200 rounded-[2rem] cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/20 transition-all">
+                        <div class="text-center p-6">
+                            <p class="text-sm font-semibold text-slate-600">点击或拖拽视频</p>
+                            <p class="text-xs text-slate-400 mt-1">支持 MP4, WebM, MOV</p>
+                        </div>
+                        <input id="videoInput" type="file" class="hidden" accept="video/*" />
+                    </label>
+                </div>
+
+                <div id="videoPreviewBox" class="mt-8 hidden">
+                    <div class="rounded-3xl overflow-hidden shadow-2xl bg-black aspect-video ring-8 ring-white">
+                        <video id="mainVideo" class="w-full h-full"></video>
+                    </div>
+                    <div class="mt-8 space-y-4">
+                        <button id="autoDetectBtn" class="w-full bg-slate-900 hover:bg-black text-white py-5 rounded-[1.5rem] font-bold shadow-xl transition-all flex items-center justify-center gap-3">
+                            <span class="text-xl">⚡</span> 智能扫描转场画面
+                        </button>
+                        <button id="batchAnalyzeBtn" disabled class="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 text-white py-5 rounded-[1.5rem] font-bold shadow-xl transition-all flex items-center justify-center gap-3">
+                            <span class="text-xl">🎨</span> 一键深度复刻分析
+                        </button>
+                    </div>
+                    
+                    <div id="progressBox" class="hidden mt-6 bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
+                        <div class="flex justify-between text-[11px] font-bold mb-2">
+                            <span id="progressLabel" class="text-slate-500 italic">正在处理...</span>
+                            <span id="progressText" class="text-indigo-600">0%</span>
+                        </div>
+                        <div class="w-full bg-slate-100 rounded-full h-2">
+                            <div id="progressBar" class="bg-indigo-500 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass-morphism p-8 rounded-[2.5rem] shadow-md">
+                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-[0.2em] mb-6">扫描偏好设置</h3>
+                <div class="space-y-6">
+                    <div>
+                        <div class="flex justify-between mb-2">
+                            <label class="text-[12px] font-bold text-slate-700">识别精确度</label>
+                            <span id="sensVal" class="text-[12px] text-indigo-600 font-mono">18</span>
+                        </div>
+                        <input type="range" id="sensitivity" min="5" max="40" value="18" class="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-indigo-600">
+                        <div class="flex justify-between text-[10px] text-slate-400 mt-2">
+                            <span>更灵敏</span>
+                            <span>更稳健</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 结果展示 -->
+        <div class="xl:col-span-8 space-y-8">
+            <!-- 场景流轨道 -->
+            <div class="glass-morphism p-8 rounded-[2.5rem] shadow-xl shadow-slate-200/60">
+                <div class="flex items-center justify-between mb-6">
+                    <div class="flex items-center gap-3">
+                        <h2 class="text-xl font-black text-slate-800 tracking-tight">扫描到的关键镜头</h2>
+                        <span id="frameCounter" class="bg-indigo-100 text-indigo-700 text-xs font-black px-3 py-1 rounded-full">0</span>
+                    </div>
+                    <button id="exportBtn" class="hidden flex items-center gap-2 text-xs font-bold text-indigo-600 hover:text-indigo-800 transition-colors">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4-4m0 0L8 8m4-4v12"></path></svg>
+                        导出报告
+                    </button>
+                </div>
+                
+                <div id="framesTrack" class="flex gap-5 overflow-x-auto pb-6 custom-scrollbar scroll-smooth min-h-[140px]">
+                    <div id="placeholderText" class="w-full flex items-center justify-center text-slate-300 italic py-10">
+                        上传视频并点击“扫描”来提取关键画面
+                    </div>
+                </div>
+            </div>
+
+            <!-- 分析汇总报告 -->
+            <div class="glass-morphism p-10 rounded-[2.5rem] shadow-xl shadow-slate-200/60">
+                <h2 class="text-2xl font-black text-slate-800 mb-8 flex items-center gap-3">
+                    <span class="p-2 bg-white rounded-xl shadow-sm italic text-indigo-600 text-xl">PRO</span>
+                    深度复刻分析报告
+                </h2>
+                
+                <div id="analysisResults" class="space-y-10">
+                    <div id="emptyResults" class="py-24 text-center">
+                        <div class="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-4 border border-slate-100">
+                            <svg class="w-10 h-10 text-slate-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        </div>
+                        <p class="text-slate-400 font-medium">准备就绪，点击上方按钮开启自动化分析</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    const apiKey = ""; 
+
+    const videoInput = document.getElementById('videoInput');
+    const mainVideo = document.getElementById('mainVideo');
+    const autoDetectBtn = document.getElementById('autoDetectBtn');
+    const batchAnalyzeBtn = document.getElementById('batchAnalyzeBtn');
+    const exportBtn = document.getElementById('exportBtn');
+    const progressBar = document.getElementById('progressBar');
+    const progressLabel = document.getElementById('progressLabel');
+    const progressText = document.getElementById('progressText');
+    const framesTrack = document.getElementById('framesTrack');
+    const analysisResults = document.getElementById('analysisResults');
+    const sensitivityInput = document.getElementById('sensitivity');
+    const sensVal = document.getElementById('sensVal');
+    
+    let capturedFrames = []; 
+    let isAnalyzing = false;
+
+    sensitivityInput.oninput = () => sensVal.innerText = sensitivityInput.value;
+
+    videoInput.onchange = (e) => {
+        const file = e.target.files[0];
+        if (file) {
+            mainVideo.src = URL.createObjectURL(file);
+            document.getElementById('videoPreviewBox').classList.remove('hidden');
+            resetUI();
+        }
+    };
+
+    function resetUI() {
+        framesTrack.innerHTML = '';
+        analysisResults.innerHTML = '<div id="emptyResults" class="py-24 text-center text-slate-300"><p class="font-medium">准备就绪，点击上方按钮开启自动化分析</p></div>';
+        capturedFrames = [];
+        batchAnalyzeBtn.disabled = true;
+        exportBtn.classList.add('hidden');
+        document.getElementById('frameCounter').innerText = "0";
+    }
+
+    // 高精度直方图扫描
+    autoDetectBtn.onclick = async () => {
+        if (!mainVideo.src || isAnalyzing) return;
+        
+        autoDetectBtn.disabled = true;
+        document.getElementById('progressBox').classList.remove('hidden');
+        resetUI();
+        
+        const duration = mainVideo.duration;
+        const scanCanvas = document.createElement('canvas');
+        const ctx = scanCanvas.getContext('2d', { willReadFrequently: true });
+        scanCanvas.width = 64;
+        scanCanvas.height = 36;
+
+        let prevHist = null;
+        let lastTimestamp = -3;
+        const threshold = parseFloat(sensitivityInput.value) / 100;
+
+        for (let t = 0; t <= duration; t += 0.25) {
+            mainVideo.currentTime = t;
+            await new Promise(r => mainVideo.onseeked = r);
+            
+            ctx.drawImage(mainVideo, 0, 0, scanCanvas.width, scanCanvas.height);
+            const imageData = ctx.getImageData(0, 0, scanCanvas.width, scanCanvas.height).data;
+            const currentHist = calculateHistogram(imageData);
+            
+            if (prevHist) {
+                const diff = compareHistograms(prevHist, currentHist);
+                // 智能判定：色域差异超过阈值 且 距离上次提取超过2秒（减少重复）
+                if (diff > threshold && (t - lastTimestamp) > 2.0) {
+                    addKeyframe(t);
+                    lastTimestamp = t;
+                }
+            } else {
+                addKeyframe(0);
+                lastTimestamp = 0;
+            }
+            prevHist = currentHist;
+            
+            const progress = Math.round((t / duration) * 100);
+            progressBar.style.width = `${progress}%`;
+            progressText.innerText = `${progress}%`;
+        }
+
+        autoDetectBtn.disabled = false;
+        batchAnalyzeBtn.disabled = capturedFrames.length === 0;
+        document.getElementById('progressBox').classList.add('hidden');
+    };
+
+    function calculateHistogram(data) {
+        const hist = new Float32Array(16);
+        for (let i = 0; i < data.length; i += 4) {
+            const bin = Math.floor((data[i] + data[i+1] + data[i+2]) / 3 / 16);
+            hist[Math.min(bin, 15)]++;
+        }
+        const total = data.length / 4;
+        return hist.map(v => v / total);
+    }
+
+    function compareHistograms(h1, h2) {
+        let diff = 0;
+        for (let i = 0; i < h1.length; i++) diff += Math.abs(h1[i] - h2[i]);
+        return diff;
+    }
+
+    function addKeyframe(time) {
+        const canvas = document.createElement('canvas');
+        canvas.width = mainVideo.videoWidth;
+        canvas.height = mainVideo.videoHeight;
+        canvas.getContext('2d').drawImage(mainVideo, 0, 0);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        
+        const index = capturedFrames.length;
+        capturedFrames.push({ time, base64: dataUrl.split(',')[1], dataUrl, analysis: null });
+
+        const div = document.createElement('div');
+        div.className = "frame-item flex-shrink-0 w-44 h-28 rounded-2xl overflow-hidden border-4 border-transparent bg-slate-200 relative group";
+        div.id = `frame-ui-${index}`;
+        div.innerHTML = `
+            <img src="${dataUrl}" class="w-full h-full object-cover">
+            <div id="status-${index}" class="status-badge bg-slate-900/40">WAIT</div>
+            <div class="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent flex items-end p-3 opacity-0 group-hover:opacity-100 transition-opacity">
+                <span class="text-white text-[10px] font-black">${Math.floor(time/60)}:${(Math.floor(time%60)).toString().padStart(2,'0')}</span>
+            </div>
+        `;
+        framesTrack.appendChild(div);
+        document.getElementById('frameCounter').innerText = capturedFrames.length;
+    }
+
+    // 批量深度分析
+    batchAnalyzeBtn.onclick = async () => {
+        if (capturedFrames.length === 0 || isAnalyzing) return;
+        
+        isAnalyzing = true;
+        batchAnalyzeBtn.disabled = true;
+        autoDetectBtn.disabled = true;
+        document.getElementById('emptyResults').classList.add('hidden');
+        document.getElementById('progressBox').classList.remove('hidden');
+        progressLabel.innerText = "正在进行深度视觉解析...";
+
+        for (let i = 0; i < capturedFrames.length; i++) {
+            const statusBadge = document.getElementById(`status-${i}`);
+            statusBadge.innerText = "ANALYZING";
+            statusBadge.className = "status-badge bg-indigo-600 animate-pulse";
+            document.getElementById(`frame-ui-${i}`).classList.add('active-frame');
+            document.getElementById(`frame-ui-${i}`).scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+
+            try {
+                const data = await deepAnalyzeFrame(capturedFrames[i].base64);
+                capturedFrames[i].analysis = data;
+                statusBadge.innerText = "DONE";
+                statusBadge.className = "status-badge bg-green-500";
+                appendDeepResultCard(i, data);
+            } catch (error) {
+                statusBadge.innerText = "ERROR";
+                statusBadge.className = "status-badge bg-red-500";
+            }
+            
+            document.getElementById(`frame-ui-${i}`).classList.remove('active-frame');
+            const progress = Math.round(((i + 1) / capturedFrames.length) * 100);
+            progressBar.style.width = `${progress}%`;
+            progressText.innerText = `${progress}%`;
+        }
+
+        isAnalyzing = false;
+        autoDetectBtn.disabled = false;
+        exportBtn.classList.remove('hidden');
+        document.getElementById('progressBox').classList.add('hidden');
+    };
+
+    async function deepAnalyzeFrame(base64) {
+        // 极度精细的系统提示词，用于完美复刻
+        const systemPrompt = `你是一个顶级视觉艺术家和AI图像生成专家。你的任务是分析图片并生成可用于完美复刻的提示词。
+        输出 JSON 格式：
+        {
+          "outfit": "详细描述人物穿搭：服装材质、颜色细节、发型、配饰、五官特征",
+          "composition": "分析构图：景别(全景/特写)、相机高度、黄金分割、透视关系、焦距感",
+          "content": "拆解画面内容：具体物件、环境背景、材质表现",
+          "lighting": "分析光影风格：主光源方向、光质(柔和/强烈)、色温、丁达尔、光影对比",
+          "mj_prompt": "一段极其专业的 Midjourney/SD 提示词，必须包含上述所有细节及渲染器参数(如 8k, unreal engine 5, octane render)",
+          "zh_summary": "这段画面的中文意境描述"
+        }`;
+
+        const response = await fetchWithRetry(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`,
+            {
+                method: 'POST',
+                body: JSON.stringify({
+                    contents: [{
+                        parts: [
+                            { text: "请按照结构深度分析此图，为我提供完美复刻的提示词。" },
+                            { inlineData: { mimeType: "image/jpeg", data: base64 } }
+                        ]
+                    }],
+                    systemInstruction: { parts: [{ text: systemPrompt }] },
+                    generationConfig: { responseMimeType: "application/json" }
+                })
+            }
+        );
+
+        const result = await response.json();
+        return JSON.parse(result.candidates[0].content.parts[0].text);
+    }
+
+    function appendDeepResultCard(index, data) {
+        const card = document.createElement('div');
+        card.className = "prompt-card bg-white rounded-[2rem] border border-slate-100 shadow-xl overflow-hidden animate-in slide-in-from-bottom-8 duration-700";
+        card.innerHTML = `
+            <div class="p-8 border-b border-slate-50 flex items-start gap-8">
+                <div class="w-48 h-32 flex-shrink-0 rounded-2xl overflow-hidden shadow-lg border-4 border-white">
+                    <img src="${capturedFrames[index].dataUrl}" class="w-full h-full object-cover">
+                </div>
+                <div class="flex-grow">
+                    <div class="flex justify-between items-center mb-4">
+                        <span class="text-[11px] font-black text-indigo-500 uppercase tracking-widest">SCENE #${index + 1} @ ${Math.floor(capturedFrames[index].time)}s</span>
+                        <button onclick="copyRaw('${data.mj_prompt.replace(/'/g, "\\'")}')" class="px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl hover:bg-black transition-all">复制复刻 Prompt</button>
+                    </div>
+                    <p class="text-sm text-slate-400 italic mb-2">“${data.zh_summary}”</p>
+                    <p class="text-[13px] text-slate-700 font-mono leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-100 select-all">${data.mj_prompt}</p>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 divide-x divide-slate-50 bg-slate-50/30">
+                <div class="p-6">
+                    <h4 class="text-[10px] font-black text-slate-400 uppercase mb-2">👕 穿搭与外貌</h4>
+                    <p class="text-[12px] text-slate-600 leading-relaxed">${data.outfit}</p>
+                </div>
+                <div class="p-6">
+                    <h4 class="text-[10px] font-black text-slate-400 uppercase mb-2">📐 构图与镜头</h4>
+                    <p class="text-[12px] text-slate-600 leading-relaxed">${data.composition}</p>
+                </div>
+                <div class="p-6">
+                    <h4 class="text-[10px] font-black text-slate-400 uppercase mb-2">💡 光影与氛围</h4>
+                    <p class="text-[12px] text-slate-600 leading-relaxed">${data.lighting}</p>
+                </div>
+                <div class="p-6">
+                    <h4 class="text-[10px] font-black text-slate-400 uppercase mb-2">🔍 场景内容</h4>
+                    <p class="text-[12px] text-slate-600 leading-relaxed">${data.content}</p>
+                </div>
+            </div>
+        `;
+        analysisResults.appendChild(card);
+    }
+
+    async function fetchWithRetry(url, options, retries = 5, backoff = 1000) {
+        try {
+            const res = await fetch(url, options);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res;
+        } catch (err) {
+            if (retries > 0) {
+                await new Promise(r => setTimeout(r, backoff));
+                return fetchWithRetry(url, options, retries - 1, backoff * 2);
+            }
+            throw err;
+        }
+    }
+
+    window.copyRaw = (text) => {
+        const el = document.createElement('textarea');
+        el.value = text;
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+    };
+
+    exportBtn.onclick = () => {
+        let md = "# 视频深度视觉复刻报告\n\n";
+        capturedFrames.forEach((f, i) => {
+            if (!f.analysis) return;
+            md += `## 场景 ${i + 1} (${Math.floor(f.time)}s)\n\n`;
+            md += `![Thumbnail](${f.dataUrl})\n\n`;
+            md += `### 💡 复刻提示词 (PROMPT)\n\`\`\`\n${f.analysis.mj_prompt}\n\`\`\`\n\n`;
+            md += `### 🔍 画面拆解\n`;
+            md += `- **人物穿搭:** ${f.analysis.outfit}\n`;
+            md += `- **构图镜头:** ${f.analysis.composition}\n`;
+            md += `- **光影氛围:** ${f.analysis.lighting}\n`;
+            md += `- **场景细节:** ${f.analysis.content}\n\n`;
+            md += `> **意境描述:** ${f.analysis.zh_summary}\n\n---\n\n`;
+        });
+        const blob = new Blob([md], { type: 'text/markdown' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `视觉复刻报告_${new Date().getTime()}.md`;
+        a.click();
+    };
+</script>
+
+</body>
+</html>
